@@ -1,221 +1,134 @@
 <!DOCTYPE html>
+
 <html lang="pt-BR">
-
 <head>
-  <meta charset="UTF-8" />
-
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-  <title>
-    Resultado da análise em lote
-  </title>
-
-  <link rel="stylesheet" href="css/global.css">
-  <link rel="stylesheet" href="css/resultado.css">
-  <link rel="stylesheet" href="css/resultado-lote.css">
-</head>
-
-
-<body>
-
-  <!-- =====================================================
-         HEADER
-         ===================================================== -->
-
-  <header class="topbar">
-
-    <div class="brand">
-
-      <div class="brand-mark">
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Análise do lote | Predict Delivery</title>
+<link href="css/global.css?v=20261210-modelos-treinados" rel="stylesheet"/>
+<link href="css/analytics.css?v=20261210-modelos-treinados" rel="stylesheet"/>
+<link href="css/resultado.css?v=20261210-modelos-treinados" rel="stylesheet"/>
+<link href="css/resultado-lote.css?v=20261210-modelos-treinados" rel="stylesheet"/>
+<link href="css/workspace.css?v=20261210-modelos-treinados" rel="stylesheet"/><meta content="Predict Delivery: protótipo acadêmico para avaliar risco de atraso em entregas, comparar modelos e apoiar acompanhamento logístico." name="description"/><link href="css/research.css?v=20261210-modelos-treinados" rel="stylesheet"/></head>
+<body><a class="skip-link" href="#mainContent">Pular para o conteúdo</a>
+<header class="topbar">
+<div class="brand">
+<div class="brand-mark">
         P
       </div>
-
-      <div>
-        <strong>
+<div>
+<strong>
           Predict Delivery
         </strong>
-
-        <span>
+<span>
           Predição de atrasos em entregas
         </span>
-      </div>
-
-    </div>
-
-
-    <div class="topbar-actions">
-
-      <div class="app-mode-control">
-
-        <span id="appModeLabel">
-          Modo teste
-        </span>
-
-        <button type="button" id="appModeSwitch" class="mode-switch" role="switch" aria-checked="true"
-          aria-label="Alternar entre modo teste e API">
-          <span class="switch-thumb"></span>
-        </button>
-
-      </div>
-
-
-      <a class="button ghost compact" href="index.html">
+</div>
+</div>
+<div class="topbar-actions"><button class="nav-link glossary-trigger" data-glossary="" type="button">? Siglas e conceitos</button>
+<a class="nav-link" href="como-funciona.html">Como funciona</a>
+<a class="button ghost compact" href="index.html">
         ← Nova análise
       </a>
-
-    </div>
-
-  </header>
-
-
-
-  <!-- =====================================================
-         CONTEÚDO
-         ===================================================== -->
-
-  <main class="page-shell result-page">
-
-
-    <!-- =================================================
-             CABEÇALHO
-             ================================================= -->
-
-    <section class="result-header">
-
-      <div>
-
-        <span class="eyebrow">
-          Resultado da análise em lote
-        </span>
-
-        <h1>
-          Diagnóstico dos pedidos
-        </h1>
-
-        <p id="batchDescription">
+</div>
+</header>
+<main class="page-shell result-page" id="mainContent">
+<section class="result-header">
+<div>
+<span class="eyebrow">Resultados experimentais • análise em lote</span>
+<h1>Diagnóstico do lote de entregas</h1>
+<p id="batchDescription">
           Resumo das previsões geradas para os pedidos enviados.
         </p>
-
-      </div>
-
-
-      <div class="analysis-id">
+</div>
+<div class="analysis-id">
 
         ID
 
         <strong id="batchAnalysisId">
           —
         </strong>
-
-      </div>
-
-    </section>
-
-
-
-    <!-- =================================================
-             KPIs GERAIS DO LOTE
-             ================================================= -->
-
-    <section class="panel batch-summary-panel">
-
-      <div class="panel-heading">
-
-        <div>
-
-          <span class="eyebrow">
+</div>
+</section>
+<div aria-label="Exportar relatório" class="export-toolbar">
+<div><strong>Relatórios do lote completo</strong><p>Seus filtros ficam na tela. CSV e PDF incluem a análise integral.</p></div>
+<div class="export-buttons"><button class="button ghost compact" data-export="csv" type="button">↓ Exportar CSV</button><button class="button primary compact" data-export="pdf" type="button">↓ Relatório PDF</button></div>
+<p aria-live="polite" class="export-status" id="exportStatus" role="status"></p>
+</div>
+<div class="workspace" data-workspace=""><nav aria-label="Painéis da análise" aria-orientation="vertical" class="workspace-tabs" role="tablist"><button aria-controls="overview" aria-selected="true" data-label="Visão geral" id="tab-overview" role="tab" tabindex="0" type="button"><span aria-hidden="true" class="tab-icon">◈</span><span><strong>Visão geral</strong><small>Resumo do lote</small></span></button><button aria-controls="comparison" aria-selected="false" data-label="Modelos" id="tab-comparison" role="tab" tabindex="-1" type="button"><span aria-hidden="true" class="tab-icon">▥</span><span><strong>Modelos</strong><small>Desempenho e avaliação</small></span></button><button aria-controls="priority" aria-selected="false" data-label="Prioridades" id="tab-priority" role="tab" tabindex="-1" type="button"><span aria-hidden="true" class="tab-icon">⚑</span><span><strong>Prioridades</strong><small>Pedidos para acompanhar</small></span></button><button aria-controls="disagreements" aria-selected="false" data-label="Divergências" id="tab-disagreements" role="tab" tabindex="-1" type="button"><span aria-hidden="true" class="tab-icon">⇄</span><span><strong>Divergências</strong><small>Decisões em comparação</small></span></button><button aria-controls="orders" aria-selected="false" data-label="Pedidos" id="tab-orders" role="tab" tabindex="-1" type="button"><span aria-hidden="true" class="tab-icon">▤</span><span><strong>Pedidos</strong><small>Busca e detalhes</small></span></button><div class="workspace-help"><span class="eyebrow">Precisa de contexto?</span><p>Consulte o significado das siglas e dos indicadores.</p><button class="text-button" data-glossary="" type="button">? Abrir glossário</button></div></nav><div class="workspace-content"><section aria-labelledby="tab-overview" class="panel batch-summary-panel" id="overview" role="tabpanel" tabindex="0">
+<div class="panel-heading">
+<div>
+<span class="eyebrow">
             Visão geral
           </span>
-
-          <h2>
-            Resumo da análise
-          </h2>
-
-        </div>
-
-
-        <span class="tag" id="batchModeTag">
+<h2>Síntese dos resultados</h2>
+</div>
+<span class="tag" id="batchModeTag">
           —
         </span>
-
-      </div>
-
-
-      <div class="batch-summary" id="batchSummary">
-      </div>
-
-    </section>
-
-
-
-    <!-- =================================================
-             LISTA DE PEDIDOS
-             ================================================= -->
-
-    <section class="batch-orders-section">
-
-      <div class="batch-orders-heading">
-
-        <div>
-
-          <span class="eyebrow">
+</div>
+<div class="executive-summary" id="executiveSummary"></div><div class="overview-visual" id="overviewVisual"></div>
+</section><section aria-labelledby="tab-comparison" class="panel analytics-section" hidden="" id="comparison" role="tabpanel" tabindex="0">
+<div class="panel-heading"><div><span class="eyebrow">Avaliação na amostra</span><h2 id="comparisonTitle">Avaliação dos classificadores</h2></div><span class="tag" id="evaluationCoverage"></span></div>
+<p class="panel-description">Os modelos estimam o risco com os dados disponíveis na coleta. Depois da entrega, comparamos a previsão com o desfecho informado no CSV para calcular as métricas da classe atraso.</p>
+<div class="insight-note" id="evaluationNotice"></div><div class="evaluation-context" id="evaluationContext"></div><section aria-labelledby="sampleContextTitle" class="sample-context" id="sampleContext"><div class="section-caption"><span class="eyebrow">Base de interpretação</span><h3 id="sampleContextTitle">Desfecho observado após a entrega</h3></div><div id="sampleProfile"></div></section><div data-subtabs=""><div aria-label="Tipo de comparação" class="subtabs" role="tablist"><button aria-controls="modelPerformance" aria-selected="true" id="subtab-modelPerformance" role="tab" type="button">Desempenho</button><button aria-controls="modelMatrices" aria-selected="false" id="subtab-modelMatrices" role="tab" tabindex="-1" type="button">Acertos e erros</button></div><div aria-labelledby="subtab-modelPerformance" data-subpanel="" id="modelPerformance" role="tabpanel" tabindex="0"><div class="metric-chart-heading"><h3>Desempenho no CSV enviado</h3><label class="control-label">Métrica<select id="comparisonMetric"><option value="f1">F1 do CSV (atraso)</option><option value="recall">Recall • atrasos identificados</option><option value="precision">Precisão de alertas</option><option value="accuracy">Acurácia</option></select></label></div><div aria-label="Métricas por classificador" class="metric-bars" id="metricBars" role="group"></div><div class="chart-caption"><strong>Leitura do comparativo</strong><p>Todos os indicadores usam escala de 0 a 100%. O tamanho da barra representa o valor da métrica selecionada. “—” significa que o indicador não pôde ser calculado; não equivale a zero.</p></div><details class="technical-details"><summary>Consultar tabela completa de métricas e limiares</summary><div class="analytics-table-scroll"><table class="analytics-table" id="comparisonTable"><caption>Indicadores de classificação por modelo</caption><thead><tr><th scope="col">Modelo</th><th scope="col">Limiar</th><th scope="col">Reais / analisados</th><th scope="col">Precisão</th><th scope="col">Recall</th><th scope="col">F1 do CSV</th><th scope="col">Acurácia</th></tr></thead><tbody></tbody></table></div></details></div><div aria-labelledby="subtab-modelMatrices" data-subpanel="" hidden="" id="modelMatrices" role="tabpanel" tabindex="0"><div class="matrix-heading"><h3>Onde os modelos acertam e erram</h3><p>Selecione uma célula para ver os pedidos correspondentes nesta avaliação.</p></div><div class="confusion-matrices" id="confusionMatrices"></div>
+<section id="evaluatedOrders" hidden aria-labelledby="evaluatedTitle">
+<h4 id="evaluatedTitle" tabindex="-1"></h4>
+<div class="analytics-table-scroll"><table class="analytics-table"><thead><tr><th scope="col">Pedido</th><th scope="col">Previsão na coleta</th><th scope="col">Desfecho observado após a entrega</th></tr></thead><tbody id="evaluatedRows"></tbody></table></div>
+<div class="table-pagination"><button type="button" class="button ghost compact" id="evaluatedPrev">← Anterior</button><span id="evaluatedPage" aria-live="polite"></span><button type="button" class="button ghost compact" id="evaluatedNext">Próxima →</button></div>
+</section><div class="chart-caption"><strong>Como ler a matriz</strong><p>As linhas mostram o resultado observado; as colunas, a decisão do modelo. As células verdes são acertos; as laranjas são erros. Cada célula informa o número de pedidos e sua participação na respectiva classe real. Selecione uma célula para consultar seus pedidos.</p></div></div></div>
+<details class="metric-glossary"><summary>Entenda as métricas</summary><dl><dt>Precisão</dt><dd>Dos alertas de atraso, quantos realmente atrasaram: VP / (VP + FP).</dd><dt>Recall (sensibilidade)</dt><dd>Dos atrasos reais, quantos foram identificados: VP / (VP + FN).</dd><dt>F1 • equilíbrio entre precisão e recall</dt><dd>Equilibra precisão e recall: 2VP / (2VP + FP + FN).</dd><dt>Acurácia</dt><dd>Acertos totais entre os pedidos com classe real: (VP + VN) / N.</dd></dl><p>“—” indica ausência de resultados reais ou denominador zero. Uma amostra com poucos atrasos pode ter acurácia alta e recall baixo.</p><p><strong>Siglas:</strong> VP = verdadeiro positivo; VN = verdadeiro negativo; FP = falso positivo; FN = falso negativo; N = quantidade de pedidos com resultado observado e modelo disponível.</p></details>
+<details class="model-breakdown"><summary>Ver resumo de previsões por modelo</summary><div class="batch-summary" id="batchSummary"></div></details></section><section aria-labelledby="tab-priority" class="panel analytics-section" hidden="" id="priority" role="tabpanel" tabindex="0">
+<div class="panel-heading"><div><span class="eyebrow">Da análise à ação</span><h2 id="priorityTitle">Priorização para acompanhamento</h2></div><span class="tag">Apoio ao acompanhamento</span></div>
+<p class="panel-description">Fila descritiva ordenada pela probabilidade da Árvore de Decisão. Em empate, considera a posição original no arquivo.</p>
+<div class="queue-controls">
+<label>Buscar pedido, cidade ou categoria<input autocomplete="off" id="queueSearch" placeholder="Ex.: #12, São Paulo, drinks" type="search"/></label>
+<label>Classificador para o filtro<select id="queueModel"></select></label>
+<label>Exibir<select id="queueStatus"><option value="all">Todos os pedidos</option><option value="risk">Com risco de atraso</option><option value="safe">Abaixo do limiar</option><option value="divergent">Decisões divergentes</option></select></label>
+<button class="button ghost compact" id="queueReset" type="button">Limpar filtros</button>
+</div><details class="advanced-filters"><summary>Mais filtros <span id="activeFilterCount"></span></summary><div class="queue-controls"><label>Destino<select id="queueCity"><option value="">Todas as cidades</option></select></label><label>Categoria<select id="queueCategory"><option value="">Todas as categorias</option></select></label></div></details>
+<div class="queue-caption"><p aria-live="polite" id="queueCount" role="status"></p><span>Os filtros não alteram a ordem nem os relatórios do lote completo.</span></div>
+<div class="analytics-table-scroll priority-scroll"><table class="analytics-table queue-table"><caption>Pedidos por prioridade de acompanhamento</caption><thead><tr><th scope="col">Posição / pedido</th><th scope="col">Rota e categoria</th><th scope="col">Risco da Árvore</th><th scope="col">Prioridade / votos</th><th scope="col">Ação</th></tr></thead><tbody id="priorityRows"></tbody></table></div>
+<div class="table-pagination"><label>Por página<select id="queuePageSize"><option value="10">10</option><option value="25">25</option><option value="50">50</option></select></label><span id="queuePageLabel"></span><div><button class="button ghost compact" id="queuePrev" type="button">← Anterior</button><button class="button ghost compact" id="queueNext" type="button">Próxima →</button></div></div>
+<p class="fine-print">Crítica: ≥ 81%; Alta: ≥ 61%; Atenção: a partir do limiar da Árvore de Decisão; Acompanhamento: abaixo do limiar.</p>
+</section><section aria-labelledby="tab-disagreements" class="panel analytics-section" hidden="" id="disagreements" role="tabpanel" tabindex="0">
+<div class="panel-heading"><div><span class="eyebrow">Casos para revisão</span><h2 id="disagreementTitle">Concordância e divergência entre modelos</h2></div><span class="tag" id="disagreementCount"></span></div>
+<p class="panel-description">Há divergência quando pelo menos dois classificadores estão disponíveis e tomam decisões diferentes. A decisão principal continua sendo a da Árvore de Decisão. Consenso não garante acerto.</p>
+<div class="executive-summary" id="disagreementSummary"></div>
+<div data-subtabs=""><div aria-label="Perspectiva das divergências" class="subtabs" role="tablist"><button aria-controls="pairAgreement" aria-selected="true" id="subtab-pairAgreement" role="tab" type="button">Concordância entre modelos</button><button aria-controls="divergentOrders" aria-selected="false" id="subtab-divergentOrders" role="tab" tabindex="-1" type="button">Pedidos divergentes</button></div><div aria-labelledby="subtab-pairAgreement" data-subpanel="" id="pairAgreement" role="tabpanel" tabindex="0"><h3>Concordância entre pares</h3>
+<div class="analytics-table-scroll" id="agreementGrid"></div><div class="heatmap-scale"><span>Menor concordância</span><i aria-hidden="true"></i><span>Maior concordância</span><small>Escala de 0% a 100% • N indica os pedidos comparáveis em cada par.</small></div>
+<p class="fine-print">Concordância compara decisões, não probabilidades. Cada par usa apenas os pedidos em que ambos os modelos estão disponíveis.</p>
+</div><div aria-labelledby="subtab-divergentOrders" data-subpanel="" hidden="" id="divergentOrders" role="tabpanel" tabindex="0"><div class="metric-chart-heading"><h3>Pedidos com decisões divergentes</h3><button class="button ghost compact" id="reviewDivergences" type="button">Ver todos na fila →</button></div>
+<p class="panel-description">Ordenados pela amplitude entre a maior e a menor probabilidade. A amplitude é descritiva: os modelos podem ter calibrações diferentes, portanto ela não é uma medida validada de incerteza.</p>
+<div class="analytics-table-scroll"><table class="analytics-table" id="disagreementTable"><caption>Comparação das previsões nos casos divergentes</caption><thead></thead><tbody></tbody></table></div>
+<button class="button ghost compact" id="moreDivergences" type="button">Mostrar mais casos</button>
+</div></div></section><section aria-labelledby="tab-orders" class="panel order-explorer" hidden="" id="orders" role="tabpanel" tabindex="0">
+<div class="batch-orders-heading">
+<div>
+<span class="eyebrow">
             Pedidos analisados
           </span>
-
-          <h2>
-            Resultado por pedido
-          </h2>
-
-          <p>
-            Clique em um pedido para visualizar
-            todos os detalhes da previsão.
-          </p>
-
-        </div>
-
-      </div>
-
-
-      <!--
-                O JavaScript adicionará aqui:
-
-                Pedido #1
-                Pedido #2
-                Pedido #3
-                ...
-            -->
-
-      <div class="batch-accordions" id="batchResults">
-      </div>
-
-    </section>
-
-
-
-    <!-- =================================================
-             BOTÃO FINAL
-             ================================================= -->
-
-    <div class="bottom-actions">
-
-      <a class="button primary" href="index.html">
+<h2>Encontre e explore um pedido</h2>
+<p>Busque pelo número, cidade ou categoria. Abra o pedido sem sair do painel atual.</p>
+</div>
+</div>
+<div class="order-list-controls"><label class="search-label">Buscar no lote<input autocomplete="off" id="orderSearch" placeholder="Número, cidade ou categoria" type="search"/></label><span aria-live="polite" id="orderListCount" role="status"></span></div><div class="order-list" id="batchResults">
+</div><div class="table-pagination"><span id="ordersPageLabel"></span><div><button class="button ghost compact" id="ordersPrev" type="button">← Anterior</button><button class="button ghost compact" id="ordersNext" type="button">Próxima →</button></div></div>
+</section></div></div><p aria-live="polite" class="sr-only" id="workspaceStatus" role="status"></p><div class="bottom-actions">
+<a class="button primary" href="index.html">
         ← Analisar outros pedidos
       </a>
+</div>
+</main><footer class="research-footer"><div><strong>Predict Delivery</strong><span>Protótipo acadêmico • Trabalho de conclusão de curso</span></div><p>Apoio à análise logística no momento da coleta. Resultados sujeitos à qualidade dos dados e às limitações dos modelos.</p><a href="como-funciona.html#research">Método e referências ↗</a></footer>
+<dialog aria-labelledby="orderDialogTitle" class="app-dialog order-dialog" id="orderDialog"><div class="dialog-heading"><div><span class="eyebrow" id="orderDialogContext">Detalhes do pedido</span><h2 id="orderDialogTitle">Pedido</h2></div><button aria-label="Fechar detalhes do pedido" class="icon-button" data-close-dialog="" type="button">✕</button></div><div class="dialog-scroll" id="orderDialogBody"></div><div class="dialog-footer"><p>Feche para voltar ao mesmo painel e aos mesmos filtros.</p><button class="button ghost compact" data-close-dialog="" type="button">Voltar à análise</button></div></dialog><script src="js/ui.js?v=20261210-modelos-treinados"></script><script src="js/research.js?v=20261210-modelos-treinados"></script>
+<script src="js/analysis-store.js?v=20261210-modelos-treinados"></script><script data-analysis-src="js/model-ui.js?v=20261210-modelos-treinados"></script>
+<script data-analysis-src="js/analytics.js?v=20261210-modelos-treinados"></script>
+<script data-analysis-src="js/batch-contract.js?v=20261210-modelos-treinados"></script><script data-analysis-src="js/resultado-lote.js?v=20261210-modelos-treinados"></script>
 
-    </div>
-
-  </main>
+<script data-analysis-src="js/batch-insights.js?v=20261210-modelos-treinados"></script>
 
 
-
-  <!-- =====================================================
-         JAVASCRIPT
-         ===================================================== -->
-
-  <script src="js/app-mode.js"></script>
-
-  <script src="js/resultado-lote.js"></script>
-
-</body>
-
+<script data-analysis-src="js/export.js?v=20261210-modelos-treinados"></script>
+<script data-analysis-src="js/workspace.js?v=20261210-modelos-treinados"></script><script src="js/analysis-bootstrap.js?v=20261210-modelos-treinados"></script></body>
 </html>
+

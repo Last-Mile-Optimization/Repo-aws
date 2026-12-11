@@ -1,330 +1,292 @@
 <!DOCTYPE html>
+
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Predição de Atrasos em Entregas</title>
-  <link rel="stylesheet" href="css/global.css">
-  <link rel="stylesheet" href="css/index.css">
-</head>
-<body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark">P</div>
-      <div>
-        <strong>Predict Delivery</strong>
-        <span>Predição de atrasos em entregas</span>
-      </div>
-    </div>
-    <div class="topbar-actions">
-      <div class="app-mode-control">
-        <span id="appModeLabel">Modo teste</span>
-        <button type="button" id="appModeSwitch" class="mode-switch" role="switch" aria-checked="true"
-          aria-label="Alternar entre modo teste e API">
-          <span class="switch-thumb"></span>
-        </button>
-      </div>
-      <div class="api-status" id="apiStatus">
-        <span class="status-dot"></span>
-        <span>Verificando backend...</span>
-      </div>
-    </div>
-  </header>
-
-  <main class="page-shell">
-    <section class="hero">
-      <div>
-        <span class="eyebrow">TCC • Machine Learning aplicado à logística</span>
-        <h1>Antecipe riscos de atraso antes que eles virem problema.</h1>
-        <p>
-          Informe os dados disponíveis no momento da coleta pela transportadora. O sistema transforma
-          essas informações nas mesmas variáveis utilizadas pelos modelos XGBoost e MLP e estima
-          o risco de atraso da entrega.
-        </p>
-      </div>
-      <aside class="hero-card">
-        <strong>Como funciona</strong>
-        <div class="flow-step"><span>1</span> Informe os dados do pedido e da coleta</div>
-        <div class="flow-step"><span>2</span> O sistema calcula as variáveis derivadas</div>
-        <div class="flow-step"><span>3</span> Os modelos avaliam o risco</div>
-        <div class="flow-step"><span>4</span> Você recebe uma análise explicada</div>
-      </aside>
-    </section>
-
-    <section class="form-card">
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">Nova análise</span>
-          <h2 id="analysisTitle">Dados do pedido</h2>
-        </div>
-        <div class="simulation-mode" role="group" aria-label="Modo de simulação">
-          <span id="singleModeLabel" class="mode-label active">Um pedido</span>
-          <button type="button" id="simulationMode" class="mode-switch" role="switch"
-            aria-checked="false" aria-label="Simular vários pedidos por CSV"
-            aria-describedby="singleModeLabel batchModeLabel" aria-controls="predictionForm batchPanel">
-            <span class="switch-thumb"></span>
-          </button>
-          <span id="batchModeLabel" class="mode-label">Vários pedidos</span>
-        </div>
-      </div>
-
-      <form id="predictionForm">
-        <p id="formStatus" class="form-status" role="alert" hidden></p>
-        <div class="form-section">
-          <div class="form-section-title">
-            <span class="number">01</span>
-            <div>
-              <h3>Dados da compra</h3>
-              <p>Informações conhecidas no momento em que o pedido é realizado.</p>
-            </div>
-          </div>
-
-          <div class="grid grid-4">
-            <label>
-              <span>Data da compra</span>
-              <input id="purchaseDate" name="purchaseDate" type="date" required />
-            </label>
-
-            <label>
-              <span>Horário da compra</span>
-              <input id="purchaseTime" name="purchaseTime" type="time" required />
-            </label>
-
-            <label>
-              <span>Valor do produto</span>
-              <div class="input-prefix">
-                <span>R$</span>
-                <input id="price" name="price" type="number" step="0.01" min="0" required />
-              </div>
-            </label>
-
-            <label>
-              <span>Valor do frete</span>
-              <div class="input-prefix">
-                <span>R$</span>
-                <input id="freightValue" name="freightValue" type="number" step="0.01" min="0" required />
-              </div>
-            </label>
-          </div>
-        </div>
-
-        <div class="form-section">
-          <div class="form-section-title">
-            <span class="number">02</span>
-            <div>
-              <h3>Coleta pela transportadora</h3>
-              <p>Esses dados definem o momento em que a previsão é feita.</p>
-            </div>
-          </div>
-
-          <div class="grid grid-2">
-            <label>
-              <span>Data e hora da coleta</span>
-              <input id="carrierDatetime" name="carrierDatetime" type="datetime-local" required />
-            </label>
-
-            <label>
-              <span>Data e hora estimada de entrega</span>
-              <input id="estimatedDeliveryDatetime" name="estimatedDeliveryDatetime" type="datetime-local" required />
-            </label>
-          </div>
-        </div>
-
-        <div class="form-section">
-          <div class="form-section-title">
-            <span class="number">03</span>
-            <div>
-              <h3>Características do produto</h3>
-              <p>O volume é calculado automaticamente a partir das dimensões.</p>
-            </div>
-          </div>
-
-          <div class="grid grid-4">
-            <label>
-              <span>Peso</span>
-              <div class="input-suffix">
-                <input id="weight" name="weight" type="number" step="1" min="1" required />
-                <span>g</span>
-              </div>
-            </label>
-
-            <label>
-              <span>Altura</span>
-              <div class="input-suffix">
-                <input id="height" name="height" type="number" step="0.1" min="0.1" required />
-                <span>cm</span>
-              </div>
-            </label>
-
-            <label>
-              <span>Largura</span>
-              <div class="input-suffix">
-                <input id="width" name="width" type="number" step="0.1" min="0.1" required />
-                <span>cm</span>
-              </div>
-            </label>
-
-            <label>
-              <span>Comprimento</span>
-              <div class="input-suffix">
-                <input id="length" name="length" type="number" step="0.1" min="0.1" required />
-                <span>cm</span>
-              </div>
-            </label>
-          </div>
-
-          <div class="derived-box">
-            <span>Volume calculado</span>
-            <strong id="volumePreview">0 cm³</strong>
-          </div>
-        </div>
-
-        <div class="form-section">
-          <div class="form-section-title">
-            <span class="number">04</span>
-            <div>
-              <h3>Dados da entrega</h3>
-              <p>Nesta versão, a distância é informada diretamente. Depois, pode ser calculada por CEP.</p>
-            </div>
-          </div>
-
-          <div class="grid grid-2">
-            <label>
-              <span>Distância entre vendedor e cliente</span>
-              <div class="input-suffix">
-                <input id="distance" name="distance" type="number" step="0.1" min="0" required />
-                <span>km</span>
-              </div>
-            </label>
-
-            <label class="toggle-field">
-              <span>Vendedor e cliente estão na mesma cidade?</span>
-              <div class="segmented" role="group" aria-label="Mesma cidade">
-                <button type="button" class="segmented-option active" data-value="1">Sim</button>
-                <button type="button" class="segmented-option" data-value="0">Não</button>
-              </div>
-              <input type="hidden" id="sameCity" value="1" />
-            </label>
-          </div>
-
-          <div class="grid grid-2" style="margin-top: 18px;">
-            <label>
-              <span>Cidade do cliente</span>
-              <input id="customerCity" name="customerCity" type="text" placeholder="Ex.: santo andre" required />
-            </label>
-
-            <label>
-              <span>Cidade do vendedor</span>
-              <input id="sellerCity" name="sellerCity" type="text" placeholder="Ex.: sao paulo" required />
-            </label>
-
-            <label>
-              <span>Categoria do produto</span>
-              <input id="categoryName" name="categoryName" type="text" placeholder="Ex.: beleza_saude" required />
-            </label>
-          </div>
-        </div>
-
-        <div class="features-preview">
-          <div>
-            <span class="eyebrow">Pré-processamento</span>
-            <h3>Variáveis calculadas automaticamente</h3>
-            <p>Esses valores não precisam ser preenchidos manualmente.</p>
-          </div>
-          <div class="feature-chips" id="featureChips">
-            <span>feriado na coleta</span>
-            <span>dias desde o último feriado</span>
-            <span>dias até o próximo feriado</span>
-            <span>eventos de e-commerce</span>
-            <span>hora da compra</span>
-            <span>dia da semana</span>
-            <span>prazo restante da transportadora</span>
-            <span>volume</span>
-          </div>
-        </div>
-
-        <div class="submit-row">
-          <div class="privacy-note">
-            <strong>Sem data leakage</strong>
-            <span>A análise usa apenas dados disponíveis até a coleta pela transportadora.</span>
-          </div>
-          <button type="submit" class="button primary" id="submitButton">
-            <span>Analisar risco de atraso</span>
-            <span class="arrow">→</span>
-          </button>
-        </div>
-      </form>
-
-      <form id="batchPanel" aria-labelledby="batchTitle" hidden>
-        <div class="form-section">
-          <div class="form-section-title">
-            <span class="number">01</span>
-            <div>
-              <h3 id="batchTitle">Adicionar arquivo CSV</h3>
-            <p>Envie um CSV bruto com as mesmas colunas preenchidas no formulário individual.</p>
-            </div>
-          </div>
-          <div class="csv-upload">
-            <label for="csvFile"><span>Arquivo de pedidos</span></label>
-            <input id="csvFile" name="csvFile" type="file" accept=".csv,text/csv"
-              aria-describedby="csvHelp csvStatus" />
-            <p id="csvHelp">Formato .csv em UTF-8. A API calcula todas as variáveis derivadas antes de analisar.</p>
-            <p id="csvStatus" role="status" aria-live="polite">Nenhum arquivo selecionado.</p>
-            <div class="csv-actions">
-              <a class="button ghost compact" href="exemplo-pedidos.csv" download>Baixar CSV de exemplo</a>
-              <button type="button" class="button ghost compact" id="removeCsv" hidden>Remover arquivo</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="features-preview">
-          <div>
-            <span class="eyebrow">Pré-processamento</span>
-            <h3>Variáveis calculadas automaticamente</h3>
-            <p>O sistema aplica o mesmo tratamento a todos os pedidos do arquivo.</p>
-          </div>
-          <div class="feature-chips">
-            <span>feriado na coleta</span>
-            <span>dias desde o último feriado</span>
-            <span>dias até o próximo feriado</span>
-            <span>eventos de e-commerce</span>
-            <span>hora da compra</span>
-            <span>dia da semana</span>
-            <span>prazo restante da transportadora</span>
-            <span>volume</span>
-          </div>
-        </div>
-
-        <div class="submit-row">
-          <div class="privacy-note">
-            <strong>Análise em lote</strong>
-            <span>Todos os pedidos do arquivo serão enviados para a análise de risco.</span>
-          </div>
-          <button type="submit" class="button primary" id="batchSubmitButton" disabled>
-            <span>Analisar risco de atraso</span>
-            <span class="arrow">→</span>
-          </button>
-        </div>
-      </form>
-    </section>
-  </main>
-
-  <div class="loading-overlay hidden" id="loadingOverlay" aria-live="polite">
-    <div class="loading-card">
-      <div class="spinner"></div>
-      <h2>Analisando pedido...</h2>
-      <p>O sistema está processando as informações e executando os modelos preditivos.</p>
-      <div class="loading-steps">
-        <div class="loading-step active"><span></span>Processando informações da compra</div>
-        <div class="loading-step"><span></span>Calculando variáveis derivadas</div>
-        <div class="loading-step"><span></span>Executando os modelos preditivos</div>
-        <div class="loading-step"><span></span>Preparando a explicação do resultado</div>
-      </div>
-    </div>
-  </div>
-
-  <script src="js/app-mode.js"></script>
-  <script src="js/mock-data.js"></script>
-  <script src="js/form.js"></script>
-</body>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Nova análise | Predict Delivery</title>
+<link href="css/global.css?v=20261210-modelos-treinados" rel="stylesheet"/>
+<link href="css/analytics.css?v=20261210-modelos-treinados" rel="stylesheet"/>
+<link href="css/index.css?v=20261210-modelos-treinados" rel="stylesheet"/>
+<link href="css/workspace.css?v=20261210-modelos-treinados" rel="stylesheet"/><meta content="Predict Delivery: protótipo acadêmico para avaliar risco de atraso em entregas, comparar modelos e apoiar acompanhamento logístico." name="description"/><link href="css/research.css?v=20261210-modelos-treinados" rel="stylesheet"/></head>
+<body><a class="skip-link" href="#mainContent">Pular para o conteúdo</a>
+<header class="topbar">
+<div class="brand">
+<div class="brand-mark">P</div>
+<div>
+<strong>Predict Delivery</strong>
+<span>Predição de atrasos em entregas</span>
+</div>
+</div>
+<div class="topbar-actions"><button class="nav-link glossary-trigger" data-glossary="" type="button">? Siglas e conceitos</button>
+<a class="nav-link" href="como-funciona.html">Como funciona</a>
+<div class="api-status" id="apiStatus">
+<span class="status-dot"></span>
+<span>Verificando API…</span>
+</div>
+</div>
+</header>
+<main class="page-shell" id="mainContent">
+<section class="hero">
+<div>
+<span class="eyebrow">Pesquisa aplicada • aprendizado de máquina na última milha</span>
+<h1>Análise preditiva de atrasos em entregas.</h1>
+<p>Um ambiente para estimar risco na coleta pela transportadora, comparar quatro classificadores e investigar padrões logísticos.</p>
+<div class="research-pills"><span>Classificação de risco</span></div></div>
+<aside class="hero-card">
+<strong>Do dado à análise interpretável</strong>
+<div class="flow-step"><span>1</span>Informe os dados conhecidos até a coleta</div>
+<div class="flow-step"><span>2</span>Execute a preparação própria de cada modelo</div>
+<div class="flow-step"><span>3</span>Analise risco, duração e similaridade</div>
+<div class="flow-step"><span>4</span>Compare resultados e exporte evidências</div>
+<a class="nav-link" href="como-funciona.html">Conheça a metodologia →</a>
+</aside>
+</section>
+<section class="form-card">
+<div class="section-heading">
+<div>
+<span class="eyebrow">Nova análise</span>
+<h2 id="analysisTitle">Dados do pedido</h2>
+</div>
+<div aria-label="Quantidade de pedidos" class="simulation-mode" role="group">
+<span class="mode-label active" id="singleModeLabel">Pedido individual</span>
+<button aria-checked="false" aria-controls="predictionForm batchPanel" aria-describedby="singleModeLabel batchModeLabel" aria-label="Alternar entre um pedido e análise em lote por CSV" class="mode-switch" id="simulationMode" role="switch" type="button">
+<span class="switch-thumb"></span>
+</button>
+<span class="mode-label" id="batchModeLabel">Lote por CSV</span>
+</div>
+</div>
+<form id="predictionForm" novalidate="">
+<p class="form-status" hidden="" id="formStatus" role="alert"></p>
+<div class="form-section">
+<div class="form-section-title">
+<span class="number">01</span>
+<div>
+<h3>Dados da compra</h3>
+<p>Informações conhecidas no momento em que o pedido é realizado.</p>
+</div>
+</div>
+<div class="grid grid-4">
+<label>
+<span>Data da compra</span>
+<input aria-describedby="purchaseDateHelp" id="purchaseDate" name="purchaseDate" required="" type="date"/>
+<small class="field-help" id="purchaseDateHelp">Data em que a compra foi registrada.</small></label>
+<label>
+<span>Horário da compra</span>
+<input id="purchaseTime" name="purchaseTime" required="" type="time"/>
+</label>
+<label>
+<span>Valor do produto</span>
+<div class="input-prefix">
+<span>R$</span>
+<input id="price" min="0" name="price" required="" step="0.01" type="number"/>
+</div>
+</label>
+<label>
+<span>Valor do frete</span>
+<div class="input-prefix">
+<span>R$</span>
+<input id="freightValue" min="0" name="freightValue" required="" step="0.01" type="number"/>
+</div>
+</label>
+</div>
+</div>
+<div class="form-section">
+<div class="form-section-title">
+<span class="number">02</span>
+<div>
+<h3>Coleta pela transportadora</h3>
+<p>Esses dados definem o momento em que a previsão é feita.</p>
+</div>
+</div>
+<div class="grid grid-2">
+<label>
+<span>Data e hora da coleta</span>
+<input aria-describedby="carrierDatetimeHelp" id="carrierDatetime" name="carrierDatetime" required="" type="datetime-local"/>
+<small class="field-help" id="carrierDatetimeHelp">Momento de referência da previsão. Informe o horário como foi registrado na base.</small></label>
+<label>
+<span>Data e hora estimada de entrega</span>
+<input aria-describedby="estimatedDeliveryDatetimeHelp" id="estimatedDeliveryDatetime" name="estimatedDeliveryDatetime" required="" type="datetime-local"/>
+<small class="field-help" id="estimatedDeliveryDatetimeHelp">Prazo prometido conhecido na coleta. Não informe a data da entrega efetiva.</small></label>
+</div>
+</div>
+<div class="form-section">
+<div class="form-section-title">
+<span class="number">03</span>
+<div>
+<h3>Características do produto</h3>
+<p>O volume é calculado automaticamente a partir das dimensões.</p>
+</div>
+</div>
+<div class="grid grid-4">
+<label>
+<span>Peso</span>
+<div class="input-suffix">
+<input id="weight" min="1" name="weight" required="" step="1" type="number"/>
+<span>g</span>
+</div>
+</label>
+<label>
+<span>Altura</span>
+<div class="input-suffix">
+<input id="height" min="0.1" name="height" required="" step="0.1" type="number"/>
+<span>cm</span>
+</div>
+</label>
+<label>
+<span>Largura</span>
+<div class="input-suffix">
+<input id="width" min="0.1" name="width" required="" step="0.1" type="number"/>
+<span>cm</span>
+</div>
+</label>
+<label>
+<span>Comprimento</span>
+<div class="input-suffix">
+<input id="length" min="0.1" name="length" required="" step="0.1" type="number"/>
+<span>cm</span>
+</div>
+</label>
+</div>
+<div class="derived-box">
+<span>Volume calculado</span>
+<strong id="volumePreview">0 cm³</strong>
+</div>
+</div>
+<div class="form-section">
+<div class="form-section-title">
+<span class="number">04</span>
+<div>
+<h3>Dados da entrega</h3>
+<p>Distância e características da rota conhecidas no momento da coleta. Não utilize informações posteriores à entrega.</p>
+</div>
+</div>
+<div class="grid grid-2">
+<label>
+<span>Distância entre vendedor e cliente</span>
+<div class="input-suffix">
+<input id="distance" min="0" name="distance" required="" step="0.1" type="number"/>
+<span>km</span>
+</div>
+</label>
+<label class="toggle-field">
+<span>Vendedor e cliente estão na mesma cidade?</span>
+<div aria-label="Mesma cidade" class="segmented" role="group">
+<button class="segmented-option active" data-value="1" type="button">Sim</button>
+<button class="segmented-option" data-value="0" type="button">Não</button>
+</div>
+<input id="sameCity" type="hidden" value="1"/>
+</label>
+</div>
+<div class="grid grid-2" style="margin-top: 18px;">
+<label>
+<span>Cidade do cliente</span>
+<input aria-describedby="customerCityHelp" id="customerCity" name="customerCity" placeholder="Ex.: santo andre" required="" type="text"/>
+<small class="field-help" id="customerCityHelp">Mantenha o padrão de escrita adotado na sua base.</small></label>
+<label>
+<span>Cidade do vendedor</span>
+<input id="sellerCity" name="sellerCity" placeholder="Ex.: sao paulo" required="" type="text"/>
+</label>
+<label>
+<span>Categoria do produto</span>
+<input aria-describedby="categoryNameHelp" id="categoryName" name="categoryName" placeholder="Ex.: beleza_saude" required="" type="text"/>
+<small class="field-help" id="categoryNameHelp">Utilize o código ou nome de categoria presente no conjunto de referência.</small></label>
+</div>
+</div>
+<details class="technical-details"><summary>O que o sistema calcula automaticamente?</summary><div class="features-preview">
+<div>
+<span class="eyebrow">Pré-processamento</span>
+<h3>Variáveis calculadas automaticamente</h3>
+<p>As variáveis derivadas seguem o preparo salvo em cada artefato treinado.</p>
+</div>
+<div class="feature-chips" id="featureChips">
+<span>feriado na coleta</span>
+<span>dias desde o último feriado</span>
+<span>dias até o próximo feriado</span>
+<span>eventos de e-commerce</span>
+<span>hora da compra</span>
+<span>dia da semana</span>
+<span>prazo restante da transportadora</span>
+<span>volume</span>
+</div>
+</div></details>
+<div class="submit-row">
+<div class="privacy-note">
+<strong>Análise acadêmica interpretável</strong>
+<span>As estimativas apoiam o acompanhamento; não garantem o resultado da entrega.</span>
+</div>
+<button class="button primary" id="submitButton" type="submit">
+<span>Analisar risco de atraso</span>
+<span class="arrow">→</span>
+</button>
+</div>
+</form>
+<form aria-labelledby="batchTitle" hidden="" id="batchPanel">
+<div class="form-section">
+<div class="form-section-title">
+<span class="number">01</span>
+<div>
+<h3 id="batchTitle">Adicionar arquivo CSV</h3>
+<p>Envie os pedidos brutos do formulário ou a tabela preparada usada nos notebooks.</p>
+</div>
+</div>
+<div class="csv-upload">
+<label for="csvFile"><span>Arquivo de pedidos</span></label>
+<input accept=".csv,text/csv" aria-describedby="csvHelp csvStatus" id="csvFile" name="csvFile" type="file"/>
+<p id="csvHelp">CSV em UTF-8, separado por vírgulas e com cabeçalho. A contagem considera registros, não o nome do arquivo. Cada modelo aplica sua preparação de treino. A tabela preparada deve conservar as unidades originais.</p>
+<p aria-live="polite" id="csvStatus" role="status">Nenhum arquivo selecionado.</p>
+<div class="csv-actions">
+<a class="button ghost compact" download href="teste_temporal_TCC.csv">Baixar CSV de exemplo do TCC · 5.185 pedidos</a>
+<button class="button ghost compact" hidden="" id="removeCsv" type="button">Remover arquivo</button>
+</div>
+</div>
+<div class="csv-contract-note"><strong>Avaliação opcional com resultados reais</strong><p>O CSV de exemplo já inclui <code>delivered_on_time</code> (0 = atraso, 1 = no prazo). Para reproduzir o F1 de teste do TCC, envie o arquivo baixado para análise. Em outros arquivos, você também pode informar <code>target_real_atraso</code> (1 = atraso, 0 = no prazo).</p><a class="text-button" href="como-funciona.html#pipeline">Consultar campos, formatos e regras de entrada ↗</a></div></div>
+<details class="technical-details"><summary>O que o sistema calcula automaticamente?</summary><div class="features-preview">
+<div>
+<span class="eyebrow">Pré-processamento</span>
+<h3>Variáveis calculadas automaticamente</h3>
+<p>As variáveis derivadas seguem o preparo salvo em cada artefato treinado.</p>
+</div>
+<div class="feature-chips">
+<span>feriado na coleta</span>
+<span>dias desde o último feriado</span>
+<span>dias até o próximo feriado</span>
+<span>eventos de e-commerce</span>
+<span>hora da compra</span>
+<span>dia da semana</span>
+<span>prazo restante da transportadora</span>
+<span>volume</span>
+</div>
+</div></details>
+<div class="submit-row">
+<div class="privacy-note">
+<strong>Análise em lote</strong>
+<span>Todos os pedidos do arquivo serão enviados para a análise de risco.</span>
+</div>
+<button class="button primary" disabled="" id="batchSubmitButton" type="submit">
+<span>Analisar risco de atraso</span>
+<span class="arrow">→</span>
+</button>
+</div>
+</form>
+</section>
+</main><footer class="research-footer"><div><strong>Predict Delivery</strong><span>Protótipo acadêmico • Trabalho de conclusão de curso</span></div><p>Apoio à análise logística no momento da coleta. Resultados sujeitos à qualidade dos dados e às limitações dos modelos.</p><a href="como-funciona.html#research">Método e referências ↗</a></footer>
+<div aria-live="polite" class="loading-overlay hidden" id="loadingOverlay">
+<div class="loading-card">
+<div class="spinner"></div>
+<h2>Analisando o pedido…</h2>
+<p>O sistema está processando as informações e executando os modelos preditivos.</p>
+<div class="loading-steps">
+<div class="loading-step active"><span></span>Processando informações da compra</div>
+<div class="loading-step"><span></span>Calculando variáveis derivadas</div>
+<div class="loading-step"><span></span>Executando os modelos preditivos</div>
+<div class="loading-step"><span></span>Preparando a explicação do resultado</div>
+</div>
+</div>
+</div>
+<script src="js/ui.js?v=20261210-modelos-treinados"></script><script src="js/research.js?v=20261210-modelos-treinados"></script>
+<script src="js/csv-input.js?v=20261210-modelos-treinados"></script>
+<script src="js/batch-contract.js?v=20261210-modelos-treinados"></script><script src="js/analysis-store.js?v=20261210-modelos-treinados"></script><script src="js/form.js?v=20261210-modelos-treinados"></script>
+<script src="js/workspace.js?v=20261210-modelos-treinados"></script><script src="js/form-steps.js?v=20261210-modelos-treinados"></script></body>
 </html>
+

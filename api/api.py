@@ -1,34 +1,120 @@
 from __future__ import annotations
 
 import io
+import json
+import hashlib
+from uuid import uuid4
 import pickle
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from xgboost import XGBClassifier
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import Response
+
+from .analytics import MAIN_MODEL_ID, analyze
+from .report_schema import ReportRequest
+from .updated_pipeline import normalize_source, transform_updated_dataframe, calendar_reference
 from pydantic import BaseModel
 
 from .feature_pipeline import (
     InputValidationError,
     RAW_COLUMNS,
-    transform_raw_dataframe,
+    validate_raw_dataframe,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-MLP_MODEL_PATH = BASE_DIR / "modelo_mlp_final.pkl"
-XGBOOST_MODEL_PATH = BASE_DIR / "xgboost_lastmile_model.pkl"
-
 app = FastAPI(title="API Previsão de Atrasos - TCC")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False,
+                   allow_methods=["*"], allow_headers=["*"])
+
+@app.middleware("http")
+async def prevent_stale_analysis(request, call_next):
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.endswith((".html", ".js", ".css")) or request.url.path in {"/predict", "/predict-batch", "/health"}:
+        response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Predict-Delivery-Version"] = "20261210-modelos-treinados"
+    return response
+
+
+# Identificadores estáveis; os nomes são apenas para apresentação.
+MODEL_SPECS = [
+    ("decision_tree", "Árvore de Decisão", "arvore_decisao_lastmile_model_v1.pkl", "classification"),
+    ("xgboost", "XGBoost", "xgboost_lastmile_model_v4_smotenc.ubj", "classification"),
+    ("mlp", "MLP (Rede Neural)", "modelo_mlp_final_relu_sgd.pkl", "classification"),
+    ("random_forest", "Random Forest", "random_forest_lastmile_model.pkl", "classification"),
+]
+
+
+def _load_models() -> dict[str, dict[str, Any]]:
+    loaded = {}
+    for model_id, name, filename, task in MODEL_SPECS:
+        entry = {"id": model_id, "name": name, "task": task, "error": None, "file_name": filename}
+        try:
+            # Somente artefatos confiáveis, distribuídos com o projeto.
+            with (BASE_DIR / filename).open("rb") as file:
+                artifact_bytes = file.read()
+            entry.update(sha256=hashlib.sha256(artifact_bytes).hexdigest(), size_bytes=len(artifact_bytes))
+            if model_id == "xgboost":
+                model = XGBClassifier()
+                model.load_model(bytearray(artifact_bytes))
+                artifact = json.loads(model.get_booster().attr("delivery_contract"))
+                source = (BASE_DIR / filename).with_suffix(".pkl")
+                if hashlib.sha256(source.read_bytes()).hexdigest() != artifact["source_sha256"]:
+                    raise ValueError("PKL atualizado. Execute python scripts/export_xgboost.py e reinicie a API.")
+            else:
+                artifact = pickle.loads(artifact_bytes)
+                model = artifact.get("modelo", artifact.get("model"))
+            names = artifact.get("feature_names", artifact.get("feature_columns", artifact.get("features")))
+            if model is None or not names or "scaler" not in artifact:
+                raise ValueError("Artefato sem modelo, colunas de entrada ou scaler.")
+            trained_names = getattr(model, "feature_names_in_", names)
+            if list(trained_names) != list(names):
+                raise ValueError("Ordem das colunas diferente da usada no treino.")
+            if task == "classification":
+                threshold = float(artifact.get("limiar", artifact.get("threshold", float("nan"))))
+                if not np.isfinite(threshold) or not 0 <= threshold <= 1:
+                    raise ValueError("Limiar de classificação inválido.")
+                if not hasattr(model, "predict_proba") or 1 not in model.classes_:
+                    raise ValueError("Classificador sem probabilidade da classe de atraso (1).")
+                entry["threshold"] = threshold
+            entry.update(artifact=artifact, model=model, type=type(model).__name__)
+        except Exception as exc:
+            # Uma falha de um comparador não derruba o modelo principal.
+            entry["error"] = f"{filename}: {exc}"
+        loaded[model_id] = entry
+    return loaded
+
+
+MODELS = _load_models()
+
+
+def _require_model() -> None:
+    if MODELS[MAIN_MODEL_ID]["error"]:
+        raise HTTPException(status_code=503, detail=f"Modelo principal indisponível: {MODELS[MAIN_MODEL_ID]['error']}")
+
+
+def _unavailable_models() -> list[dict[str, Any]]:
+    return [{"id": item["id"], "name": item["name"], "detail": item["error"]}
+            for item in MODELS.values() if item["error"]]
+
+
+def _risk_level(probability: float, threshold: float) -> str:
+    if probability < threshold:
+        return "Baixo"
+    if probability < 0.30:
+        return "Atenção"
+    if probability < 0.61:
+        return "Moderado"
+    if probability < 0.81:
+        return "Alto"
+    return "Muito alto"
 
 
 class DadosEntrega(BaseModel):
@@ -41,90 +127,15 @@ class DadosEntrega(BaseModel):
     price: float
     freight_value: float
     product_weight_g: float
-    height_cm: float
-    width_cm: float
-    length_cm: float
+    height_cm: float | None = None
+    width_cm: float | None = None
+    length_cm: float | None = None
+    volume_cm3: float | None = None
     distance_km: float
     same_city: int
     customer_city: str
     seller_city: str
     category_name: str
-
-
-def _load_mlp_artifact() -> dict[str, Any]:
-    if not MLP_MODEL_PATH.exists():
-        raise RuntimeError(f"Modelo MLP não encontrado em {MLP_MODEL_PATH.name}.")
-    with MLP_MODEL_PATH.open("rb") as file:
-        artifact = pickle.load(file)
-
-    required = {
-        "model",
-        "threshold",
-        "features",
-        "scaler",
-        "encoding_maps",
-        "global_delay_rate",
-        "schema_version",
-        "model_type",
-    }
-    missing = required.difference(artifact) if isinstance(artifact, dict) else required
-    if missing:
-        raise RuntimeError(
-            "Artefato do MLP incompatível. Gere o arquivo pelo notebook atualizado. "
-            f"Campos ausentes: {', '.join(sorted(missing))}."
-        )
-    if artifact["schema_version"] != 3:
-        raise RuntimeError("Versão do artefato não suportada pela API atual.")
-    if artifact["model_type"] != "MLPClassifier":
-        raise RuntimeError("O artefato informado não contém um modelo MLPClassifier.")
-    if not hasattr(artifact["model"], "predict_proba"):
-        raise RuntimeError("O modelo MLP não suporta cálculo de probabilidades.")
-    return artifact
-
-
-def _load_xgboost_artifact() -> dict[str, Any]:
-    if not XGBOOST_MODEL_PATH.exists():
-        raise RuntimeError(
-            f"Modelo XGBoost não encontrado em {XGBOOST_MODEL_PATH.name}."
-        )
-    with XGBOOST_MODEL_PATH.open("rb") as file:
-        artifact = pickle.load(file)
-
-    required = {"modelo", "limiar", "feature_names", "scaler", "schema_version"}
-    missing = required.difference(artifact) if isinstance(artifact, dict) else required
-    if missing:
-        raise RuntimeError(
-            "Artefato do XGBoost incompatível. "
-            f"Campos ausentes: {', '.join(sorted(missing))}."
-        )
-    if not hasattr(artifact["modelo"], "predict_proba"):
-        raise RuntimeError("O modelo XGBoost não suporta cálculo de probabilidades.")
-    return artifact
-
-
-try:
-    ARTEFATO = _load_mlp_artifact()
-    ARTEFATO_XGBOOST = _load_xgboost_artifact()
-    if ARTEFATO["features"] != ARTEFATO_XGBOOST["feature_names"]:
-        raise RuntimeError("MLP e XGBoost possuem variáveis de entrada incompatíveis.")
-
-    MODELO = ARTEFATO["model"]
-    MODELO_XGBOOST = ARTEFATO_XGBOOST["modelo"]
-    LIMIAR_ATRASO = float(ARTEFATO["threshold"])
-    LIMIAR_XGBOOST = float(ARTEFATO_XGBOOST["limiar"])
-    MODEL_NAME = str(ARTEFATO.get("model_name", "MLP (Rede Neural)"))
-    XGBOOST_MODEL_NAME = "XGBoost"
-    LOAD_ERROR = None
-except Exception as exc:  # Mantém /health disponível para facilitar diagnóstico.
-    ARTEFATO = None
-    ARTEFATO_XGBOOST = None
-    MODELO = None
-    MODELO_XGBOOST = None
-    LIMIAR_ATRASO = 0.30
-    LIMIAR_XGBOOST = 0.20
-    MODEL_NAME = "MLP (Rede Neural)"
-    XGBOOST_MODEL_NAME = "XGBoost"
-    LOAD_ERROR = str(exc)
 
 
 FEATURE_LABELS = {
@@ -147,7 +158,12 @@ FEATURE_LABELS = {
     "distance_km": "Distância da entrega",
     "same_city": "Mesma cidade",
     "prazo_transportadora_dias": "Prazo restante da transportadora",
+    "carrier_month": "Mês da coleta",
     "purchase_month": "Mês da compra",
+    "carrier_available_days": "Prazo por data da transportadora",
+    "delivery_time_per_km": "Prazo por quilômetro (base)",
+    "freight_per_kg": "Frete por quilograma (base)",
+    "product_density": "Densidade do produto (base)",
     "prazo_por_km": "Prazo por quilômetro",
     "frete_por_kg": "Frete por quilograma",
     "densidade_produto": "Densidade do produto",
@@ -157,137 +173,127 @@ FEATURE_LABELS = {
 }
 
 
-def _require_model() -> None:
-    if (
-        MODELO is None
-        or MODELO_XGBOOST is None
-        or ARTEFATO is None
-        or ARTEFATO_XGBOOST is None
-    ):
-        raise HTTPException(status_code=503, detail=f"Modelos indisponíveis: {LOAD_ERROR}")
-
-
-def _risk_level(probability: float) -> str:
-    """Faixas exibidas na interface para o XGBoost, modelo principal."""
-    if probability < LIMIAR_XGBOOST:
-        return "Baixo"
-    if probability < 0.30:
-        return "Atenção"
-    if probability < 0.61:
-        return "Moderado"
-    if probability < 0.81:
-        return "Alto"
-    return "Muito alto"
-
-
-def _format_factors(
-    feature_names: list[str],
-    contributions: list[float] | Any,
-) -> list[dict[str, Any]]:
-    """Normaliza as contribuições para as barras de explicabilidade."""
-    impacts = [
-        (name, float(contribution))
-        for name, contribution in zip(feature_names, contributions)
-    ]
-    top = sorted(impacts, key=lambda item: abs(item[1]), reverse=True)[:5]
-    largest_impact = max((abs(value) for _, value in top), default=0.0)
-    if largest_impact == 0:
+def _format_factors(names, contributions, *, global_only=False):
+    impacts = sorted(((name, float(value)) for name, value in zip(names, contributions) if abs(float(value)) > 1e-12),
+                     key=lambda item: abs(item[1]), reverse=True)[:5]
+    largest = max((abs(value) for _, value in impacts), default=0)
+    if not largest:
         return []
-
-    return [
-        {
-            "name": FEATURE_LABELS.get(name, name),
-            "impact": round(abs(value) / largest_impact * 100),
-            "direction": (
-                "Aumenta o risco"
-                if value > 0
-                else "Reduz o risco"
-                if value < 0
-                else "Impacto neutro"
-            ),
-        }
-        for name, value in top
-    ]
-
-
-def _xgboost_local_factors(
-    feature_row: pd.DataFrame,
-) -> tuple[list[dict[str, Any]], str]:
-    """Obtém as contribuições locais nativas do XGBoost para o pedido."""
-    try:
-        import xgboost as xgb
-
-        booster = MODELO_XGBOOST.get_booster()
-        feature_names = list(feature_row.columns)
-        matrix = xgb.DMatrix(feature_row, feature_names=feature_names)
-        contributions = booster.predict(matrix, pred_contribs=True)[0][:-1]
-        return (
-            _format_factors(feature_names, contributions),
-            "Contribuições locais calculadas pelo XGBoost para este pedido.",
+    result = []
+    for name, value in impacts:
+        direction = "Importância global" if global_only else (
+            ("Aumenta o risco" if value > 0 else "Reduz o risco")
         )
-    except Exception:
-        # Mantém uma explicação útil caso a versão instalada do XGBoost não
-        # suporte contribuições locais. O texto deixa claro que é global.
-        try:
-            importances = MODELO_XGBOOST.feature_importances_
-            return (
-                _format_factors(list(feature_row.columns), importances),
-                "Importância global do XGBoost (contribuição local indisponível).",
-            )
-        except Exception:
-            return [], "Não foi possível calcular os fatores do XGBoost para este pedido."
+        item = {"name": FEATURE_LABELS.get(name, name), "impact": round(abs(value) / largest * 100),
+                "direction": direction}
+        result.append(item)
+    return result
 
 
-def _mlp_local_factors(
-    feature_row: pd.DataFrame,
-    base_probability: float,
-) -> tuple[list[dict[str, Any]], str]:
-    """Mede a sensibilidade local do MLP ao neutralizar uma variável por vez.
+def _positive_probability(entry, features):
+    class_position = list(entry["model"].classes_).index(1)
+    model = entry["model"]
+    inputs = features if hasattr(model, "feature_names_in_") else features.to_numpy()
+    return model.predict_proba(inputs)[:, class_position].astype(float)
 
-    As features chegam padronizadas; portanto, o valor zero representa a média
-    de treino. A variação da probabilidade mede o efeito local do valor real do
-    pedido em comparação com esse valor típico.
-    """
+
+def _tree_contributions(entry, row):
+    """Variação da probabilidade ao percorrer os nós; média entre árvores no RF."""
+    model = entry["model"]
+    trees = model.estimators_ if entry["id"] == "random_forest" else [model]
+    values = row.iloc[0].to_numpy(dtype=np.float32)
+    contributions = np.zeros(len(values))
+    for estimator in trees:
+        tree = estimator.tree_
+        # As árvores do RF usam classes codificadas na mesma ordem do ensemble.
+        pos = list(model.classes_).index(1)
+        def node_probability(node):
+            counts = tree.value[node][0]
+            return counts[pos] / counts.sum()
+        node = 0
+        while tree.children_left[node] != tree.children_right[node]:
+            feature = tree.feature[node]
+            child = tree.children_left[node] if values[feature] <= tree.threshold[node] else tree.children_right[node]
+            contributions[feature] += node_probability(child) - node_probability(node)
+            node = child
+    return contributions / len(trees)
+
+
+def _factor_group(entry, row, prediction):
+    names = list(row.columns)
+    model = entry["model"]
     try:
-        feature_names = list(feature_row.columns)
-        variants = pd.concat([feature_row] * len(feature_names), ignore_index=True)
-        for position, feature_name in enumerate(feature_names):
-            variants.loc[position, feature_name] = 0.0
-
-        neutralized_probabilities = MODELO.predict_proba(variants)[:, 1]
-        contributions = [
-            float(base_probability - probability)
-            for probability in neutralized_probabilities
-        ]
-        return (
-            _format_factors(feature_names, contributions),
-            "Sensibilidade local do MLP: cada variável é comparada ao valor médio de treino.",
-        )
+        if entry["id"] == "xgboost":
+            import xgboost as xgb
+            contributions = model.get_booster().predict(xgb.DMatrix(row), pred_contribs=True)[0][:-1]
+            method = "Contribuições locais nativas do XGBoost (escala de log-odds)."
+        elif entry["id"] in ("random_forest", "decision_tree"):
+            contributions = _tree_contributions(entry, row)
+            method = "Variação local da probabilidade ao percorrer os nós das árvores."
+        else:
+            variants = pd.concat([row] * len(names), ignore_index=True)
+            for position, name in enumerate(names):
+                variants.loc[position, name] = 0.0
+            contributions = prediction - _positive_probability(entry, variants)
+            method = "Sensibilidade local: cada variável é comparada à média de treino."
+        factors = _format_factors(names, contributions)
     except Exception:
-        return [], "Não foi possível calcular os fatores do MLP para este pedido."
+        if hasattr(model, "feature_importances_"):
+            factors = _format_factors(names, model.feature_importances_, global_only=True)
+            method = "Importância global; a direção do efeito para este pedido não está disponível."
+        else:
+            factors, method = [], "Fatores indisponíveis para este pedido."
+    return {"id": entry["id"], "name": entry["name"], "method": method, "factors": factors}
 
 
-def _model_factor_groups(
-    feature_row: pd.DataFrame,
-    mlp_probability: float,
-) -> list[dict[str, Any]]:
-    xgboost_factors, xgboost_method = _xgboost_local_factors(feature_row)
-    mlp_factors, mlp_method = _mlp_local_factors(feature_row, mlp_probability)
-    return [
-        {
-            "name": XGBOOST_MODEL_NAME,
-            "method": xgboost_method,
-            "factors": xgboost_factors,
-        },
-        {
-            "name": MODEL_NAME,
-            "method": mlp_method,
-            "factors": mlp_factors,
-        },
-    ]
+def _batch_factor_groups(entry, features, predictions):
+    """Mesmos fatores locais, calculados em blocos para lotes grandes."""
+    names = list(features.columns)
+    model = entry['model']
+    count = len(features)
+    try:
+        if entry['id'] == 'xgboost':
+            import xgboost as xgb
+            contributions = model.get_booster().predict(xgb.DMatrix(features), pred_contribs=True)[:,:-1]
+            method = 'Contribuições locais nativas do XGBoost (escala de log-odds).'
+        elif entry['id'] in {'random_forest','decision_tree'}:
+            trees = model.estimators_ if entry['id']=='random_forest' else [model]
+            contributions = np.zeros((count,len(names)))
+            matrix = np.asarray(features,dtype=np.float32,order='C')
+            pos = list(model.classes_).index(1)
+            for estimator in trees:
+                tree = estimator.tree_
+                node_values = tree.value[:,0,:]
+                probs = node_values[:,pos]/node_values.sum(axis=1)
+                paths = np.zeros((tree.node_count,len(names)))
+                stack = [0]
+                while stack:
+                    node = stack.pop()
+                    if tree.children_left[node] == tree.children_right[node]:continue
+                    feature = tree.feature[node]
+                    for child in (tree.children_left[node],tree.children_right[node]):
+                        paths[child] = paths[node]
+                        paths[child,feature] += probs[child]-probs[node]
+                        stack.append(child)
+                contributions += paths[tree.apply(matrix)]
+            contributions /= len(trees)
+            method = 'Variação local da probabilidade ao percorrer os nós das árvores.'
+        else:
+            contributions = np.empty((count,len(names)))
+            for position,name in enumerate(names):
+                variants=features.copy();variants[name]=0.0
+                contributions[:,position] = predictions-_positive_probability(entry,variants)
+            method='Sensibilidade local: cada variável é comparada à média de treino.'
+        groups=[]
+        for values in contributions:
+            factors=_format_factors(names,values)
+            groups.append({'id':entry['id'],'name':entry['name'],'method':method,'factors':factors})
+        return groups
+    except Exception:
+        return [_factor_group(entry,features.iloc[[i]],float(predictions[i])) for i in range(count)]
 
 
-def _to_json_value(value: Any) -> Any:
+def _to_json_value(value):
     if pd.isna(value):
         return None
     if hasattr(value, "item"):
@@ -295,109 +301,128 @@ def _to_json_value(value: Any) -> Any:
     return value
 
 
-def _build_result(
-    mlp_probability: float,
-    xgboost_probability: float,
-    feature_row: pd.DataFrame,
-    raw_row: dict[str, Any],
-    pedido_id: int | None = None,
-    resultado_real: int | None = None,
-) -> dict[str, Any]:
-    # O XGBoost é a fonte oficial da decisão apresentada no sistema. O MLP
-    # permanece no retorno apenas para comparação transparente no frontend.
-    delayed = xgboost_probability >= LIMIAR_XGBOOST
-    mlp_delayed = mlp_probability >= LIMIAR_ATRASO
-    factors_by_model = _model_factor_groups(feature_row, mlp_probability)
+def _prepare_features(raw_df, entry):
+    return transform_updated_dataframe(raw_df, entry["artifact"], entry["id"])
+
+
+def _predict_raw_dataframe(raw_df):
+    _require_model()
+    try:
+        clean = validate_raw_dataframe(normalize_source(raw_df)).drop(columns=["purchase_datetime"])
+        inputs, predictions, details = {}, {}, {}
+        for key, entry in MODELS.items():
+            if entry["error"]:
+                continue
+            _, features = _prepare_features(raw_df, entry)
+            inputs[key] = features
+            values = _positive_probability(entry, features)
+            if not np.isfinite(values).all():
+                raise HTTPException(status_code=503, detail=f"{entry['name']} retornou previsão não finita.")
+            if entry['task'] == 'classification' and ((values < 0).any() or (values > 1).any()):
+                raise HTTPException(status_code=503, detail=f"{entry['name']} retornou probabilidade fora do intervalo de 0 a 1.")
+            predictions[key] = values
+        if len(clean) > 1:
+            for key,entry in MODELS.items():
+                if key in predictions and entry['task']=='classification':
+                    details.setdefault(key,{})['factors']=_batch_factor_groups(entry,inputs[key],predictions[key])
+        return clean, inputs, predictions, details
+    except InputValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _build_result(clean, inputs, predictions, position=0, actual=None, batch=False, details=None):
+    main = MODELS[MAIN_MODEL_ID]
+    probability = float(predictions[MAIN_MODEL_ID][position])
+    delayed = probability >= main["threshold"]
+    models, groups = [], []
+    details = details or {}
+    for key, values in predictions.items():
+        entry = MODELS[key]
+        value = float(values[position])
+        group = details[key]['factors'][position] if 'factors' in details.get(key,{}) else _factor_group(entry, inputs[key].iloc[[position]], value)
+        if entry["task"] == "classification":
+            models.append({"id": key, "name": entry["name"], "task": entry["task"],
+                           "probability": value, "prediction": int(value >= entry["threshold"]),
+                           "decision_threshold": entry["threshold"]})
+            groups.append(group)
     result = {
-        "previsao_atraso": delayed,
-        "prediction": int(delayed),
-        "probabilidade": xgboost_probability,
-        "probability": xgboost_probability,
-        "risk_level": _risk_level(xgboost_probability),
-        "decision_threshold": LIMIAR_XGBOOST,
-        "main_model": XGBOOST_MODEL_NAME,
-        "models": [
-            {
-                "name": XGBOOST_MODEL_NAME,
-                "probability": xgboost_probability,
-                "prediction": int(xgboost_probability >= LIMIAR_XGBOOST),
-                "decision_threshold": LIMIAR_XGBOOST,
-            },
-            {
-                "name": MODEL_NAME,
-                "probability": mlp_probability,
-                "prediction": int(mlp_delayed),
-                "decision_threshold": LIMIAR_ATRASO,
-            },
-        ],
-        # Mantém "factors" para compatibilidade com versões anteriores do
-        # frontend e fornece os dois grupos para a nova visualização.
-        "factors": factors_by_model[0]["factors"],
-        "factors_by_model": factors_by_model,
-        "factors_available": any(group["factors"] for group in factors_by_model),
+        "previsao_atraso": delayed, "prediction": int(delayed),
+        "probabilidade": probability, "probability": probability,
+        "risk_level": _risk_level(probability, main["threshold"]),
+        "decision_threshold": main["threshold"], "main_model": main["name"], "main_model_id": MAIN_MODEL_ID,
+        "models": models,
+        "factors": next(g["factors"] for g in groups if g["id"] == MAIN_MODEL_ID), "factors_by_model": groups,
+        "factors_available": any(group["factors"] for group in groups),
         "factors_message": "Os fatores são exibidos separadamente para cada modelo.",
-        "input": {key: _to_json_value(value) for key, value in raw_row.items()},
+        "unavailable_models": _unavailable_models(),
+        "input": {key: _to_json_value(value) for key, value in clean.iloc[position].items()},
     }
-    if pedido_id is not None:
-        result["pedido_id"] = pedido_id
-    if resultado_real is not None:
-        result["resultado_real"] = resultado_real
+    if batch:
+        result["pedido_id"] = position + 1
+    if actual is not None:
+        result["resultado_real"] = actual
     return result
 
 
-def _predict_raw_dataframe(
-    raw_df: pd.DataFrame,
-) -> tuple[pd.DataFrame, pd.DataFrame, list[float], list[float]]:
-    _require_model()
-    try:
-        clean_raw, features = transform_raw_dataframe(raw_df, ARTEFATO)
-    except InputValidationError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    mlp_probabilities = MODELO.predict_proba(features)[:, 1].astype(float).tolist()
-    xgboost_probabilities = MODELO_XGBOOST.predict_proba(features)[:, 1].astype(float).tolist()
-    return clean_raw, features, mlp_probabilities, xgboost_probabilities
+def _actual_labels(raw_df):
+    labels = []
+    values = raw_df.get("target_real_atraso", [None] * len(raw_df))
+    if 'delivered_on_time' in raw_df:
+        observed = pd.to_numeric(raw_df['delivered_on_time'], errors='coerce')
+        invalid = raw_df['delivered_on_time'].notna() & ~observed.isin([0,1])
+        if invalid.any():
+            raise HTTPException(status_code=400, detail="'delivered_on_time' deve ser 0 ou 1 (1 = no prazo).")
+        inverted = 1-observed
+        if 'target_real_atraso' in raw_df:
+            explicit = pd.to_numeric(raw_df['target_real_atraso'], errors='coerce')
+            if (explicit.notna() & inverted.notna() & (explicit!=inverted)).any():
+                raise HTTPException(status_code=400, detail='Os resultados reais de prazo e atraso são contraditórios.')
+            values = raw_df['target_real_atraso'].where(raw_df['target_real_atraso'].notna(), inverted)
+        else:
+            values = inverted
+    for position, raw in enumerate(values):
+        if pd.isna(raw):
+            labels.append(None)
+            continue
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            value = float("nan")
+        if value not in (0.0, 1.0):
+            raise HTTPException(status_code=400, detail=f"Linha {position + 2}: 'target_real_atraso' deve ser 0 ou 1.")
+        labels.append(int(value))
+    return labels
 
 
 @app.get("/health")
 def health_check():
+    errors = _unavailable_models()
     return {
-        "status": "ok" if LOAD_ERROR is None else "error",
-        "model_loaded": LOAD_ERROR is None,
-        "inference_moment": "carrier_collection",
-        "model_name": XGBOOST_MODEL_NAME,
-        "model_type": "XGBClassifier",
-        "models": [
-            {"name": XGBOOST_MODEL_NAME, "type": "XGBClassifier", "threshold": LIMIAR_XGBOOST},
-            {"name": MODEL_NAME, "type": "MLPClassifier", "threshold": LIMIAR_ATRASO},
-        ],
-        "raw_columns": RAW_COLUMNS,
-        "threshold": LIMIAR_XGBOOST,
-        "detail": LOAD_ERROR,
+        "status": "error" if MODELS[MAIN_MODEL_ID]["error"] else "partial" if errors else "ok",
+        "model_loaded": MODELS[MAIN_MODEL_ID]["error"] is None,
+        "inference_moment": "carrier_collection", "model_name": MODELS[MAIN_MODEL_ID]["name"], "model_type": "DecisionTreeClassifier",
+        "models": [{"id": item["id"], "name": item["name"], "task": item["task"],
+                    "type": item.get("type"), "threshold": item.get("threshold"),
+                    "loaded": item["error"] is None, "detail": item["error"]} for item in MODELS.values()],
+        "batch_contract_version": 1, "raw_columns": RAW_COLUMNS,
+        "accepted_csv_formats": ["raw_orders", "prepared_table"],
+        "historical_calendar": {"first_date": min(calendar_reference()["by_date"]), "last_date": max(calendar_reference()["by_date"]), "available_dates": sorted(calendar_reference()["by_date"]), "source": calendar_reference()["source_file"]}, "threshold": MODELS[MAIN_MODEL_ID].get("threshold"),
+        "detail": errors or None,
     }
 
 
 @app.post("/predict")
 def prever_atraso_individual(dados: DadosEntrega):
-    payload = dados.model_dump() if hasattr(dados, "model_dump") else dados.dict()
-    clean_raw, features, mlp_probabilities, xgboost_probabilities = _predict_raw_dataframe(
-        pd.DataFrame([payload])
-    )
-    result = _build_result(
-        mlp_probabilities[0],
-        xgboost_probabilities[0],
-        features.iloc[[0]],
-        clean_raw.iloc[0].to_dict(),
-    )
-    result["analysis_id"] = f"IND-{pd.Timestamp.now().strftime('%Y%m%d%H%M%S')}"
-    result["demo_mode"] = False
+    clean, inputs, predictions, details = _predict_raw_dataframe(pd.DataFrame([dados.model_dump(exclude_none=True)]))
+    result = _build_result(clean, inputs, predictions, details=details)
+    result.update(analysis_id=f"IND-{pd.Timestamp.now().strftime('%Y%m%d%H%M%S')}", demo_mode=False)
     return result
 
 
 @app.post("/predict-batch")
-async def prever_atraso_lote(file: UploadFile = File(...)):
+async def prever_atraso_lote(file: UploadFile = File(...), expected_rows: int | None = Form(None), request_id: str | None = Form(None, max_length=128)):
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="O arquivo deve ser um CSV.")
-
     content = await file.read()
     try:
         raw_df = pd.read_csv(io.StringIO(content.decode("utf-8-sig")))
@@ -407,49 +432,45 @@ async def prever_atraso_lote(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="O CSV está vazio.") from exc
     except pd.errors.ParserError as exc:
         raise HTTPException(status_code=400, detail=f"CSV inválido: {exc}") from exc
-
-    clean_raw, features, mlp_probabilities, xgboost_probabilities = _predict_raw_dataframe(raw_df)
-    resultados = []
-    for position, mlp_probability in enumerate(mlp_probabilities):
-        actual = raw_df.iloc[position].get("target_real_atraso")
-        if pd.notna(actual):
-            try:
-                actual = int(float(actual))
-            except (TypeError, ValueError) as exc:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Linha {position + 2}: 'target_real_atraso' deve ser 0 ou 1.",
-                ) from exc
-            if actual not in (0, 1):
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Linha {position + 2}: 'target_real_atraso' deve ser 0 ou 1.",
-                )
-        else:
-            actual = None
-        resultados.append(
-            _build_result(
-                mlp_probability,
-                xgboost_probabilities[position],
-                features.iloc[[position]],
-                clean_raw.iloc[position].to_dict(),
-                pedido_id=position + 1,
-                resultado_real=actual,
-            )
-        )
-
-    delayed_count = sum(result["prediction"] for result in resultados)
+    row_count = len(raw_df)
+    if expected_rows is not None and (expected_rows < 1 or expected_rows != row_count):
+        raise HTTPException(status_code=400, detail=f"O navegador informou {expected_rows} pedidos, mas o arquivo recebido contém {row_count}. Envie o CSV novamente; nenhum pedido foi analisado.")
+    labels = _actual_labels(raw_df)
+    clean, inputs, predictions, details = _predict_raw_dataframe(raw_df)
+    results = [_build_result(clean, inputs, predictions, i, labels[i], batch=True, details=details) for i in range(len(clean))]
+    if len(results) != row_count:
+        raise HTTPException(status_code=500, detail="A quantidade de resultados difere da quantidade de pedidos recebidos. A análise foi descartada.")
+    delayed_count = sum(result["prediction"] for result in results)
     return {
-        "analysis_id": f"LOTE-{pd.Timestamp.now().strftime('%Y%m%d%H%M%S')}",
-        "total": len(resultados),
-        "delayed_count": delayed_count,
-        "on_time_count": len(resultados) - delayed_count,
-        "decision_threshold": LIMIAR_XGBOOST,
-        "resultados": resultados,
-        "demo_mode": False,
+        "analysis_id": f"LOTE-{pd.Timestamp.now().strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:8]}",
+        "input_receipt": {"schema_version": 1, "mode": "api", "request_id": request_id or uuid4().hex,
+                          "file_name": file.filename, "size_bytes": len(content), "rows": row_count,
+                          "sha256": hashlib.sha256(content).hexdigest()},
+        "total": len(results), "delayed_count": delayed_count,
+        "on_time_count": len(results) - delayed_count,
+        "main_model_id": MAIN_MODEL_ID, "main_model": MODELS[MAIN_MODEL_ID]["name"],
+        "decision_threshold": MODELS[MAIN_MODEL_ID]["threshold"], "resultados": results,
+        "analytics": analyze(results),
+        "unavailable_models": _unavailable_models(), "demo_mode": False,
     }
 
 
-frontend_dir = BASE_DIR / "frontend"
+@app.post("/reports/{format}")
+def export_report(format: str, payload: ReportRequest):
+    if format not in ("csv", "pdf"):
+        raise HTTPException(status_code=400, detail="Formato disponível: csv ou pdf.")
+    from .reports import build_csv, build_pdf
+    data = payload.model_dump()
+    analytics = analyze(data["resultados"])
+    content = build_csv(data, analytics) if format == "csv" else build_pdf(data, analytics)
+    mime = "text/csv; charset=utf-8" if format == "csv" else "application/pdf"
+    return Response(content=content, media_type=mime, headers={
+        "Content-Disposition": f'attachment; filename="predict-delivery-relatorio.{format}"',
+        "Cache-Control": "no-store",
+    })
+
+
+# frontend é irmão de api na estrutura do repositório.
+frontend_dir = BASE_DIR.parent / "frontend"
 if frontend_dir.is_dir():
     app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")

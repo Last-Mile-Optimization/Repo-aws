@@ -1,0 +1,323 @@
+{
+  "schema_version": 1,
+  "status": "passed",
+  "generated_at_utc": "2026-12-10T19:47:17.486056+00:00",
+  "data": {
+    "file_name": "amostra_teste_150_pedidos.csv",
+    "sha256": "a1d28fc928ad122b0e31ef17cd2e039a471526842d8d1254a38cd0073ce4d7a8",
+    "rows": 150,
+    "size_bytes": 19546
+  },
+  "individual_requests_checked": 150,
+  "manifest": {
+    "schema_version": 1,
+    "generated_at_utc": "2026-12-10T19:46:56.382452+00:00",
+    "application_release": "20261210-sem-mapas",
+    "inference_moment": "carrier_collection",
+    "runtime": {
+      "python": "3.12.16",
+      "numpy": "2.3.5",
+      "pandas": "3.1.2",
+      "scipy": "1.17.0",
+      "scikit-learn": "1.8.0",
+      "xgboost": "3.2.0"
+    },
+    "scope_note": "Identifica os arquivos carregados e a execução atual. Não certifica origem dos dados, validade do treinamento ou desempenho fora da amostra.",
+    "models": [
+      {
+        "id": "decision_tree",
+        "name": "Árvore de Decisão",
+        "task": "classification",
+        "loaded": true,
+        "detail": null,
+        "estimator": "DecisionTreeClassifier",
+        "artifact": {
+          "file_name": "arvore_decisao_lastmile_model_v1.pkl",
+          "sha256": "a6916c7f210f7cffa170d2c9da74502709a47978b510e7378415f5dd936ac4e0",
+          "size_bytes": 25619,
+          "schema_version": 4
+        },
+        "feature_count": 23,
+        "feature_names": [
+          "carrier_month",
+          "holiday_at_carrier",
+          "days_since_last_holiday",
+          "days_until_next_holiday",
+          "ecommerce_event_at_carrier",
+          "days_since_last_ecommerce_event",
+          "days_until_next_ecommerce_event",
+          "is_ecommerce_event_in_7_days",
+          "is_ecommerce_event_in_14_days",
+          "had_ecommerce_event_7_days_ago",
+          "had_ecommerce_event_14_days_ago",
+          "purchase_hour",
+          "purchase_day_of_week",
+          "price",
+          "freight_value",
+          "product_weight_g",
+          "volume_cm3",
+          "distance_km",
+          "same_city",
+          "carrier_available_days",
+          "delivery_time_per_km",
+          "freight_per_kg",
+          "product_density"
+        ],
+        "scaler": null,
+        "imputer": null,
+        "threshold": 0.35,
+        "effective_metric": null,
+        "parameters": {
+          "max_depth": 19,
+          "random_state": 4242
+        },
+        "training_scope": null
+      },
+      {
+        "id": "xgboost",
+        "name": "XGBoost",
+        "task": "classification",
+        "loaded": true,
+        "detail": null,
+        "estimator": "XGBClassifier",
+        "artifact": {
+          "file_name": "xgboost_lastmile_model_v4_smotenc.ubj",
+          "sha256": "27c5a82d4c7f26e3df5d8b8f5a735405ea56a4a0b46376035cd1b631f210ad98",
+          "size_bytes": 290423,
+          "schema_version": 4
+        },
+        "feature_count": 23,
+        "feature_names": [
+          "carrier_month",
+          "holiday_at_carrier",
+          "days_since_last_holiday",
+          "days_until_next_holiday",
+          "ecommerce_event_at_carrier",
+          "days_since_last_ecommerce_event",
+          "days_until_next_ecommerce_event",
+          "is_ecommerce_event_in_7_days",
+          "is_ecommerce_event_in_14_days",
+          "had_ecommerce_event_7_days_ago",
+          "had_ecommerce_event_14_days_ago",
+          "purchase_hour",
+          "purchase_day_of_week",
+          "price",
+          "freight_value",
+          "product_weight_g",
+          "volume_cm3",
+          "distance_km",
+          "same_city",
+          "carrier_available_days",
+          "delivery_time_per_km",
+          "freight_per_kg",
+          "product_density"
+        ],
+        "scaler": null,
+        "imputer": null,
+        "threshold": 0.7600000000000002,
+        "effective_metric": null,
+        "parameters": {
+          "n_estimators": 200,
+          "max_depth": 4,
+          "learning_rate": 0.053106523525107176,
+          "random_state": 4242
+        },
+        "training_scope": null
+      },
+      {
+        "id": "mlp",
+        "name": "MLP (Rede Neural)",
+        "task": "classification",
+        "loaded": true,
+        "detail": null,
+        "estimator": "MLPClassifier",
+        "artifact": {
+          "file_name": "modelo_mlp_final_relu_sgd.pkl",
+          "sha256": "b6d9b7399bdc8444198e2d68a59860125ded5585583df2cf7d9f5a3aae90cdf8",
+          "size_bytes": 105260,
+          "schema_version": 3
+        },
+        "feature_count": 27,
+        "feature_names": [
+          "carrier_month",
+          "holiday_at_carrier",
+          "days_since_last_holiday",
+          "days_until_next_holiday",
+          "ecommerce_event_at_carrier",
+          "days_since_last_ecommerce_event",
+          "days_until_next_ecommerce_event",
+          "is_ecommerce_event_in_7_days",
+          "is_ecommerce_event_in_14_days",
+          "had_ecommerce_event_7_days_ago",
+          "had_ecommerce_event_14_days_ago",
+          "purchase_hour",
+          "purchase_day_of_week",
+          "price",
+          "freight_value",
+          "product_weight_g",
+          "volume_cm3",
+          "distance_km",
+          "same_city",
+          "carrier_available_days",
+          "delivery_time_per_km",
+          "freight_per_kg",
+          "product_density",
+          "prazo_transportadora_dias",
+          "prazo_por_km",
+          "frete_por_kg",
+          "densidade_produto"
+        ],
+        "scaler": "StandardScaler",
+        "imputer": null,
+        "threshold": 0.34,
+        "effective_metric": null,
+        "parameters": {
+          "learning_rate": "constant",
+          "learning_rate_init": 0.0003,
+          "solver": "sgd",
+          "hidden_layer_sizes": [
+            64,
+            32
+          ],
+          "activation": "relu",
+          "alpha": 0.0001,
+          "random_state": 42
+        },
+        "training_scope": null
+      },
+      {
+        "id": "random_forest",
+        "name": "Random Forest",
+        "task": "classification",
+        "loaded": true,
+        "detail": null,
+        "estimator": "RandomForestClassifier",
+        "artifact": {
+          "file_name": "random_forest_lastmile_model.pkl",
+          "sha256": "578586f31340f98647e5463d14a6d6c38257d0414f96e84f3636f3c7ce24c4d5",
+          "size_bytes": 728907,
+          "schema_version": 4
+        },
+        "feature_count": 23,
+        "feature_names": [
+          "carrier_month",
+          "holiday_at_carrier",
+          "days_since_last_holiday",
+          "days_until_next_holiday",
+          "ecommerce_event_at_carrier",
+          "days_since_last_ecommerce_event",
+          "days_until_next_ecommerce_event",
+          "is_ecommerce_event_in_7_days",
+          "is_ecommerce_event_in_14_days",
+          "had_ecommerce_event_7_days_ago",
+          "had_ecommerce_event_14_days_ago",
+          "purchase_hour",
+          "purchase_day_of_week",
+          "price",
+          "freight_value",
+          "product_weight_g",
+          "volume_cm3",
+          "distance_km",
+          "same_city",
+          "carrier_available_days",
+          "delivery_time_per_km",
+          "freight_per_kg",
+          "product_density"
+        ],
+        "scaler": null,
+        "imputer": null,
+        "threshold": 0.79,
+        "effective_metric": null,
+        "parameters": {
+          "n_estimators": 300,
+          "max_depth": 4,
+          "random_state": 4242
+        },
+        "training_scope": null
+      }
+    ]
+  },
+  "checks": [
+    {
+      "id": "decision_tree",
+      "name": "Árvore de Decisão",
+      "task": "classification",
+      "passed": true,
+      "rows": 150,
+      "feature_count": 23,
+      "native_max_absolute_error": 0.0,
+      "individual_max_absolute_error": 0.0,
+      "invariance_max_absolute_error": {
+        "ordem_invertida": 0.0,
+        "alvo_removido": 0.0,
+        "alvo_invertido": 0.0
+      },
+      "tolerance": 1e-06,
+      "threshold_consistent": true,
+      "individual_and_invariance_decisions_equal": true,
+      "factor_available_count": 150
+    },
+    {
+      "id": "xgboost",
+      "name": "XGBoost",
+      "task": "classification",
+      "passed": true,
+      "rows": 150,
+      "feature_count": 23,
+      "native_max_absolute_error": 0.0,
+      "individual_max_absolute_error": 0.0,
+      "invariance_max_absolute_error": {
+        "ordem_invertida": 0.0,
+        "alvo_removido": 0.0,
+        "alvo_invertido": 0.0
+      },
+      "tolerance": 1e-06,
+      "threshold_consistent": true,
+      "individual_and_invariance_decisions_equal": true,
+      "factor_available_count": 150
+    },
+    {
+      "id": "mlp",
+      "name": "MLP (Rede Neural)",
+      "task": "classification",
+      "passed": true,
+      "rows": 150,
+      "feature_count": 27,
+      "native_max_absolute_error": 0.0,
+      "individual_max_absolute_error": 3.3306690738754696e-16,
+      "invariance_max_absolute_error": {
+        "ordem_invertida": 2.7755575615628914e-17,
+        "alvo_removido": 0.0,
+        "alvo_invertido": 0.0
+      },
+      "tolerance": 1e-06,
+      "threshold_consistent": true,
+      "individual_and_invariance_decisions_equal": true,
+      "factor_available_count": 150
+    },
+    {
+      "id": "random_forest",
+      "name": "Random Forest",
+      "task": "classification",
+      "passed": true,
+      "rows": 150,
+      "feature_count": 23,
+      "native_max_absolute_error": 2.220446049250313e-16,
+      "individual_max_absolute_error": 2.220446049250313e-16,
+      "invariance_max_absolute_error": {
+        "ordem_invertida": 2.220446049250313e-16,
+        "alvo_removido": 2.220446049250313e-16,
+        "alvo_invertido": 2.220446049250313e-16
+      },
+      "tolerance": 1e-06,
+      "threshold_consistent": true,
+      "individual_and_invariance_decisions_equal": true,
+      "factor_available_count": 150
+    }
+  ],
+  "limitations": [
+    "Verifica execução e consistência com os artefatos carregados. O preparo é compartilhado; não é uma reconstrução independente do treino.",
+    "Não realiza novo fit, validação cruzada, ajuste de limiar, calibração ou certificação de generalização.",
+    "As métricas são descritivas do CSV informado; não demonstram independência entre essa amostra e o treino."
+  ]
+}

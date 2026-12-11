@@ -732,72 +732,6 @@
         #155724;
 }
 
-
-/* =========================================================
-   K-MEANS
-   ========================================================= */
-
-.cluster-card {
-    display:
-        flex;
-
-    gap:
-        14px;
-
-    align-items:
-        center;
-
-    margin-top:
-        22px;
-
-    padding:
-        18px;
-
-    border:
-        1px solid
-        var(--line);
-
-    border-radius:
-        18px;
-}
-
-.cluster-icon {
-    width:
-        42px;
-
-    height:
-        42px;
-
-    display:
-        grid;
-
-    place-items:
-        center;
-
-    background:
-        rgba(100, 179, 145, .14);
-
-    border-radius:
-        13px;
-
-    font-size:
-        20px;
-}
-
-.cluster-card p {
-    margin:
-        4px 0 0;
-
-    color:
-        var(--muted);
-
-    line-height:
-        1.5;
-
-    font-size:
-        13px;
-}
-
 .stats-grid {
     display:
         grid;
@@ -846,41 +780,6 @@
 .stat strong {
     margin-top:
         5px;
-}
-
-
-/* =========================================================
-   DBSCAN
-   ========================================================= */
-
-.pattern-status {
-    margin-top:
-        22px;
-
-    padding:
-        20px;
-
-    border-radius:
-        18px;
-
-    background:
-        rgba(100, 179, 145, .1);
-
-    line-height:
-        1.6;
-}
-
-.pattern-status.outlier {
-    background:
-        rgba(255, 125, 73, .1);
-}
-
-.pattern-status strong {
-    display:
-        block;
-
-    margin-bottom:
-        6px;
 }
 
 
@@ -1014,3 +913,15 @@
     }
 
 }
+
+/* Modelos adicionais e estimativa de duração. */
+.model-factors-card.random-forest, .model-summary-block.random-forest { background: #f0f7f1; border-color: #b6d4bf; }
+.model-factors-card.decision-tree, .model-summary-block.decision-tree { background: #fff7ed; border-color: #ebcba7; }
+.model-unavailable { padding: 16px; background: #fff4da; border-radius: 12px; }
+
+/* Mais espaço para comparar os quatro classificadores e ler os fatores. */
+.dashboard-grid { grid-template-columns: minmax(0, 2.5fr) minmax(230px, 1fr); align-items: start; }
+.model-factors-heading { display: block; }
+.model-factors-heading h3 { margin-top: 6px; }
+.model-factors-card .factor-label strong { white-space: normal; overflow: visible; text-overflow: clip; }
+@media (max-width: 900px) { .dashboard-grid { grid-template-columns: minmax(0, 1fr); } }

@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 
@@ -136,7 +137,7 @@ def _has_event_in_range(anchor: date, dates: list[date], start: int, end: int) -
 
 
 def _parse_datetime(series: pd.Series, field_name: str) -> pd.Series:
-    parsed = pd.to_datetime(series, errors="coerce", utc=True)
+    parsed = pd.to_datetime(series, errors="coerce", utc=True, format="mixed")
     if parsed.isna().any():
         lines = ", ".join(str(i + 2) for i in parsed.index[parsed.isna()][:5])
         raise InputValidationError(
@@ -147,27 +148,31 @@ def _parse_datetime(series: pd.Series, field_name: str) -> pd.Series:
 
 
 def validate_raw_dataframe(raw_df: pd.DataFrame) -> pd.DataFrame:
-    missing = [column for column in RAW_COLUMNS if column not in raw_df.columns]
+    dimensions = ["height_cm", "width_cm", "length_cm"]
+    volume_only = "volume_cm3" in raw_df.columns and not any(c in raw_df.columns for c in dimensions)
+    required = [c for c in RAW_COLUMNS if not volume_only or c not in dimensions]
+    missing = [column for column in required if column not in raw_df.columns]
     if missing:
         raise InputValidationError("Colunas obrigatórias ausentes: " + ", ".join(missing))
     if raw_df.empty:
         raise InputValidationError("O CSV não possui registros.")
 
-    df = raw_df[RAW_COLUMNS].copy()
-    for column in NUMERIC_COLUMNS:
+    df = raw_df[required + (["volume_cm3"] if volume_only else [])].copy()
+    numeric = [c for c in NUMERIC_COLUMNS if c in df] + (["volume_cm3"] if volume_only else [])
+    for column in numeric:
         df[column] = pd.to_numeric(df[column], errors="coerce")
-        if df[column].isna().any():
-            lines = ", ".join(str(i + 2) for i in df.index[df[column].isna()][:5])
+        if (~np.isfinite(df[column])).any():
+            lines = ", ".join(str(i + 2) for i in df.index[~np.isfinite(df[column])][:5])
             raise InputValidationError(f"'{column}' possui valor numérico inválido nas linhas {lines}.")
 
     if (~df["same_city"].isin([0, 1])).any():
         raise InputValidationError("'same_city' deve ser 1 para sim ou 0 para não.")
 
     for column in ["price", "freight_value", "product_weight_g", "height_cm", "width_cm", "length_cm", "distance_km"]:
-        if (df[column] < 0).any():
+        if column in df and (df[column] < 0).any():
             raise InputValidationError(f"'{column}' não pode ser negativo.")
 
-    if (df[["height_cm", "width_cm", "length_cm", "product_weight_g"]] <= 0).any().any():
+    if (df[[c for c in ["height_cm", "width_cm", "length_cm", "product_weight_g", "volume_cm3"] if c in df]] <= 0).any().any():
         raise InputValidationError("Peso e dimensões do produto devem ser maiores que zero.")
 
     df["purchase_datetime"] = _parse_datetime(
@@ -229,40 +234,66 @@ def transform_raw_dataframe(raw_df: pd.DataFrame, artifact: dict[str, Any]) -> t
     ]
     feature_df["purchase_hour"] = df["purchase_datetime"].dt.hour
     # A base de treino usa a convenção 0=domingo, 1=segunda, ..., 6=sábado.
-    feature_df["purchase_day_of_week"] = (df["purchase_datetime"].dt.dayofweek + 1) % 7
+    feature_df["purchase_day_of_week"] = (df["purchase_datetime"].dt.day_of_week + 1) % 7
     feature_df["price"] = df["price"]
     feature_df["freight_value"] = df["freight_value"]
     feature_df["product_weight_g"] = df["product_weight_g"]
-    feature_df["volume_cm3"] = df["height_cm"] * df["width_cm"] * df["length_cm"]
+    feature_df["volume_cm3"] = df["volume_cm3"] if "volume_cm3" in df else df["height_cm"] * df["width_cm"] * df["length_cm"]
     feature_df["distance_km"] = df["distance_km"]
     feature_df["same_city"] = df["same_city"]
     feature_df["prazo_transportadora_dias"] = (
         df["estimated_delivery_datetime"] - df["carrier_datetime"]
     ).dt.days
     feature_df["purchase_month"] = df["purchase_datetime"].dt.month
+    feature_df["carrier_month"] = df["carrier_datetime"].dt.month
     feature_df["prazo_por_km"] = feature_df["prazo_transportadora_dias"] / (feature_df["distance_km"] + 1)
     feature_df["frete_por_kg"] = feature_df["freight_value"] / (
         feature_df["product_weight_g"] / 1000 + 0.1
     )
     feature_df["densidade_produto"] = feature_df["product_weight_g"] / (feature_df["volume_cm3"] + 1)
 
-    encoding_maps = artifact["encoding_maps"]
-    global_rate = float(artifact["global_delay_rate"])
+    # Cada artefato define suas próprias colunas, ordem e transformação.
+    feature_names = artifact.get("feature_names", artifact.get("feature_columns", artifact.get("features")))
+    if not feature_names:
+        raise RuntimeError("Artefato sem lista de variáveis de entrada.")
+    encoding_maps = artifact.get("encoding_maps")
+    global_rate = artifact.get("global_delay_rate")
+    if encoding_maps is None and "target_encoding" in artifact:
+        encoding_maps = artifact["target_encoding"]
+        global_rate = encoding_maps["media_global_atraso"]
+    if encoding_maps is None and "smooth_customer" in artifact:
+        encoding_maps = {"customer_city": artifact["smooth_customer"],
+                         "seller_city": artifact["smooth_seller"],
+                         "category_name": artifact["smooth_category"]}
+        global_rate = artifact["media_global_atraso"]
+    encoding_maps = encoding_maps or {}
     for raw_name, encoded_name in [
         ("customer_city", "customer_city_encoded"),
         ("seller_city", "seller_city_encoded"),
         ("category_name", "category_name_encoded"),
     ]:
-        feature_df[encoded_name] = df[raw_name].map(encoding_maps[raw_name]).fillna(global_rate)
+        if encoded_name in feature_names:
+            if raw_name not in encoding_maps:
+                raise RuntimeError(f"Artefato sem mapa de encoding para {raw_name}.")
+            feature_df[encoded_name] = df[raw_name].map(
+                encoding_maps[raw_name]
+            ).fillna(float(global_rate))
 
-    feature_names = artifact["feature_names"]
     missing_features = [feature for feature in feature_names if feature not in feature_df.columns]
     if missing_features:
         raise RuntimeError("Artefato incompatível: " + ", ".join(missing_features))
-
-    unscaled = feature_df[feature_names]
-    scaled = pd.DataFrame(
-        artifact["scaler"].transform(unscaled), columns=feature_names, index=unscaled.index
-    )
-    clean_raw = df[RAW_COLUMNS].copy()
-    return clean_raw, scaled
+    prepared = feature_df[feature_names].copy()
+    medians = artifact.get("train_medians")
+    if medians is not None:
+        prepared = prepared.fillna(medians)
+    imputer = artifact.get("imputer")
+    if imputer is not None:
+        prepared = pd.DataFrame(imputer.transform(prepared), columns=feature_names, index=prepared.index)
+    scaler = artifact.get("scaler")
+    if scaler is not None:
+        # Há artefatos que padronizam apenas num_cols, preservando outras colunas.
+        scale_columns = list(getattr(scaler, "feature_names_in_", feature_names))
+        prepared[scale_columns] = scaler.transform(prepared[scale_columns])
+    if not np.isfinite(prepared.to_numpy(dtype=float)).all():
+        raise InputValidationError("As variáveis calculadas contêm valores não finitos.")
+    return df.drop(columns=["purchase_datetime"]).copy(), prepared

@@ -1,0 +1,42 @@
+{
+  "status": "passed",
+  "source_rows": 34283,
+  "batch_size": 500,
+  "main_model_id": "decision_tree",
+  "source_sha256": "70a468040a95f5830eea2cddb00b75c466231a7da658b4907c88db1982cf986e",
+  "checks": [
+    {
+      "id": "decision_tree",
+      "features": 23,
+      "threshold": 0.35,
+      "artifact_sha256": "a6916c7f210f7cffa170d2c9da74502709a47978b510e7378415f5dd936ac4e0",
+      "feature_max_absolute_error": 0.0,
+      "probability_max_absolute_error": 0.0
+    },
+    {
+      "id": "xgboost",
+      "features": 23,
+      "threshold": 0.7600000000000002,
+      "artifact_sha256": "27c5a82d4c7f26e3df5d8b8f5a735405ea56a4a0b46376035cd1b631f210ad98",
+      "feature_max_absolute_error": 0.0,
+      "probability_max_absolute_error": 0.0
+    },
+    {
+      "id": "mlp",
+      "features": 27,
+      "threshold": 0.34,
+      "artifact_sha256": "b6d9b7399bdc8444198e2d68a59860125ded5585583df2cf7d9f5a3aae90cdf8",
+      "feature_max_absolute_error": 0.0,
+      "probability_max_absolute_error": 0.0
+    },
+    {
+      "id": "random_forest",
+      "features": 23,
+      "threshold": 0.79,
+      "artifact_sha256": "578586f31340f98647e5463d14a6d6c38257d0414f96e84f3636f3c7ce24c4d5",
+      "feature_max_absolute_error": 0.0,
+      "probability_max_absolute_error": 2.220446049250313e-16
+    }
+  ],
+  "elapsed_seconds": 53.51
+}
